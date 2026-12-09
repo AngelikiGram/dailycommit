@@ -145,7 +145,12 @@ kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-bottom-
 <style>
 dialog{border:1px solid var(--line);border-radius:12px;padding:0;width:min(540px,94vw);background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:#0008}
-dialog form{display:grid;gap:12px;padding:20px}dialog h2{font-size:18px;font-weight:600}
+dialog{max-height:92vh}dialog form{display:grid;gap:12px;padding:20px}
+form[data-kind=habit] .pj,form[data-kind=project] .hb{display:none!important}
+.kseg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kseg label{display:block;font-weight:400}.kseg input{position:absolute;opacity:0;width:1px}
+.kseg span{display:grid;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}.kseg small{color:var(--mut);font-size:12.5px}
+.kseg input:checked+span{border-color:var(--link);box-shadow:inset 0 0 0 1px var(--link);background:light-dark(#ddf4ff,#121d2f)}.kseg input:focus-visible+span{outline:2px solid var(--link)}
+details summary{cursor:pointer;font-size:14px;font-weight:500;color:var(--mut)}dialog h2{font-size:18px;font-weight:600}
 dialog label{display:grid;gap:4px;font-size:14px;font-weight:500}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row label{display:flex;align-items:center;gap:6px;font-weight:400}.row input[type=radio],.row input[type=checkbox]{width:18px;min-height:18px}
 .sw{display:flex;gap:8px;flex-wrap:wrap}.sw label{display:block}.sw input{position:absolute;opacity:0;width:1px}.sw span{width:26px;height:26px;border-radius:50%;display:block;cursor:pointer;border:2px solid transparent;outline:2px solid transparent}.sw input:checked+span{outline-color:var(--ink);border-color:var(--bg)}.sw input:focus-visible+span{outline-color:var(--link)}
@@ -302,6 +307,14 @@ function parseQuick(s){let due='',proj=null;
   s=s.replace(/(^|\s)#([\w-]+)/g,(m,a,p)=>{const q=p.toLowerCase(),r=live().find(x=>x.id===q)||live().find(x=>x.id.startsWith(q)||x.name.toLowerCase().startsWith(q));if(r){proj=r;return a}return m});
   s=s.replace(/(^|\s)!(\S+)/g,(m,a,w)=>{const d=when(w);if(d){due=d;return a}return m});
   return{title:s.trim().replace(/\s+/g,' '),due,proj}}
+function addOutline(r,text,parent=null){const stack=[parent];let n=0;
+  for(const raw of String(text).replace(/\t/g,'  ').split(/\r?\n/)){if(!raw.trim())continue;
+    const ind=raw.match(/^\s*/)[0].length;let line=raw.trim().replace(/^([-*•+]|\d+[.)])\s+/,'');let done=false;
+    const cb=line.match(/^\[( |x|X)\]\s*/);if(cb){done=cb[1]!==' ';line=line.slice(cb[0].length)}
+    const L=Math.min(Math.floor(ind/2),stack.length-1),p=parseQuick(line);if(!p.title)continue;
+    const t=addTask(r,{title:p.title,parent:stack[L],due:p.due});if(done){t.done=true;t.dt=Date.now()}
+    stack.length=L+1;stack.push(t.id);n++}
+  return n}
 function applyTitle(t,v){const p=parseQuick(v);t.title=p.title;if(p.due)t.due=p.due}
 function dueChip(d){if(!d)return'';const D=parse(d),diff=Math.round((D-parse(today()))/864e5);let l,c='';
   if(diff<0){l='Overdue · '+MON[D.getMonth()]+' '+D.getDate();c='od'}else if(diff===0){l='Today';c='td'}else if(diff===1)l='Tomorrow';else if(diff<7)l=WD[D.getDay()];else l=MON[D.getMonth()]+' '+D.getDate();
@@ -396,7 +409,7 @@ function tree(r){let h='',hid=0;
     if(!t.fold)walk(t.id,dp+1)}};
   walk(null,0);
   const done=r.tasks.filter(t=>t.done).length;
-  return `<div class="tree">${h||(!r.tasks.length?'<p class="empty" style="padding:12px">No tasks yet. Type one below and press Enter.</p>':'')}<div class="nwrow"><input class="tt nw" data-id="${r.id}" data-focus="new" placeholder="Add a task… (Enter to save, !fri for a due date)" aria-label="New task"></div></div>
+  return `<div class="tree">${h||(!r.tasks.length?`<div class="empty" style="padding:14px"><p style="margin:0 0 10px">No tasks yet. Type one below, paste a list, or start from a template:</p><div class="row" style="justify-content:center;gap:6px">${Object.keys(TPL).filter(x=>x!=='blank').map(x=>`<button class="b s" data-act="tpl" data-id="${r.id}" data-c="${x}">${TPLN[x]}</button>`).join('')}</div></div>`:'')}<div class="nwrow"><input class="tt nw" data-id="${r.id}" data-focus="new" placeholder="Add a task… (Enter to save, paste a list to add many)" aria-label="New task"></div></div>
   <div class="row" style="justify-content:space-between;margin-top:8px"><p class="hint" style="margin:0"><kbd>Enter</kbd> new task · <kbd>Tab</kbd> make subtask · <kbd>Shift</kbd>+<kbd>Tab</kbd> outdent · <kbd>Alt</kbd>+<kbd>↑↓</kbd> move · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> done · <kbd>⋯</kbd> due date, notes</p>${done?`<button class="b s" data-act="showdone">${ui.showDone?'Hide':'Show'} completed (${done})</button>`:''}</div>`}
 function board(r){const top=kids(r,null),cols=[['todo','To do'],['doing','In progress'],['done','Done']];
   return `<div class="board">${cols.map(([s,l],ci)=>{const ts=top.filter(t=>(t.done?'done':t.status==='doing'?'doing':'todo')===s);
@@ -426,7 +439,7 @@ function repo(r){
 const K=k=>k.split('+').map(x=>`<kbd>${x}</kbd>`).join('+');
 const GUIDE=[
  ['idea','The idea',`<p>Everything you want to do lives in one of two kinds of item:</p><ul><li><b>Projects</b> — things with steps (a paper, a game, a course). They hold <b>tasks and subtasks</b>.</li><li><b>Habits</b> — things you repeat every day (cooking, reading, a walk). You <b>check in</b> once or several times a day.</li></ul><p>Every finished task and every check-in is a <b>contribution</b>. Contributions fill the green squares: one graph for everything on the Overview, and one graph per project or habit in its own colour.</p>`],
- ['start','Getting started',`<ol><li>Click <b>+ New</b> (top right).</li><li>Use a <b>Quick pick</b> (cooking, walk, journal, drink-water…) or type your own name.</li><li>Choose <b>Project</b> or <b>Daily habit</b>. For habits set a <b>daily target</b> — e.g. 6 for six glasses of water.</li><li>Pick a colour and optional topics. Done.</li></ol>`],
+ ['start','Adding a project or habit',`<ol><li>Click <b>+ New</b> (top right).</li><li>Choose <b>Project</b> or <b>Daily habit</b> and give it a name.</li><li><b>Project:</b> type the whole plan at once in the <b>Tasks</b> box — one task per line, indent with two spaces or <kbd>Tab</kbd> for subtasks — or pick a template under <b>Start from</b> (research paper, software or game, course, weekly report) and edit it.</li><li><b>Habit:</b> set the daily target, or use a one-click pick (cooking, walk, journal, drink-water…).</li><li>Click <b>Create</b>. Description, colour and topics are optional and can be changed any time with <b>Edit</b>.</li></ol><p>Already have a list in your notes? Paste it into the new-task line of any project (or into quick add) and every line becomes a task — indented lines become subtasks, and <code>[x]</code> lines are added as done.</p>`],
  ['day','A normal day',`<ol><li>Open <b>Overview</b>. Under <b>Today</b>, tap the circle next to each habit when you do it. It turns green once you reach the daily target.</li><li>Type new to-dos into the <b>quick add</b> box, e.g. <code>Email advisor #strata !today</code>.</li><li>Work from <b>Up next</b>: tasks that are in progress or due within a week, across all projects. Tick them off right there.</li></ol>`],
  ['tasks','Tasks and subtasks',`<p>Open a project → <b>Tasks</b> tab. It works like an outline:</p><table><tr><td>${K('Enter')}</td><td>New task below (or first subtask, if the task is unfolded and has subtasks)</td></tr><tr><td>${K('Tab')}</td><td>Make it a subtask of the task above</td></tr><tr><td>${K('Shift+Tab')}</td><td>Move it one level out</td></tr><tr><td>${K('Enter')} on an empty subtask</td><td>Also moves it one level out</td></tr><tr><td>${K('Alt+↑')} ${K('Alt+↓')}</td><td>Move up / down</td></tr><tr><td>${K('↑')} ${K('↓')}</td><td>Jump between tasks</td></tr><tr><td>${K('Ctrl+Enter')}</td><td>Mark done</td></tr><tr><td>${K('Backspace')} on an empty task</td><td>Delete it</td></tr></table><p>Click <b>▼</b> to fold a task with subtasks; <b>2/5</b> shows how many subtasks are done. Completing a parent completes its subtasks too. Finished tasks hide away — use <b>Show completed</b> to see them.</p><p><b>On a phone:</b> tap <b>⋯</b> on a task for <i>+ Subtask</i>, <i>Indent →</i>, <i>← Outdent</i> and the move buttons.</p>`],
  ['due','Due dates, notes, in progress',`<p>Add a due date while typing: <code>!today</code> <code>!tomorrow</code> <code>!fri</code> <code>!nextweek</code> <code>!2026-12-20</code>. In quick add, <code>#name</code> picks the project (the first letters are enough).</p><p>The <b>⋯</b> button on a task opens its details: date picker, <b>In progress</b> switch, notes, delete. Overdue tasks show in red.</p>`],
@@ -457,21 +470,71 @@ function render(){
 /* ---------- dialogs ---------- */
 const dlg=$('#dlg');
 function open(html){dlg.innerHTML=html;dlg.showModal();const f=dlg.querySelector('input:not([type=radio]):not([type=checkbox]),textarea');if(f)f.focus()}
+const TPL={
+ blank:'',
+ paper:`Literature review
+  Collect related papers
+  Write related-work notes
+Method
+  Define problem and baselines
+  Implement method
+Experiments
+  Run main experiments
+  Run ablations
+  Make figures and tables
+Writing
+  Introduction
+  Related work
+  Method section
+  Results
+  Abstract and conclusion
+Submission
+  Proofread and check references
+  Submit`,
+ software:`Plan
+  Define goals and scope
+  Sketch the architecture
+Build
+  Set up the repository
+  Core feature
+  Interface
+Test
+  Fix bugs
+  Get feedback
+Release
+  Write README
+  Deploy`,
+ course:`Read the brief and grading criteria
+Research
+Draft
+Review and polish
+Submit`,
+ report:`Collect what was done this week
+Write the report
+  Progress
+  Problems and next steps
+Send it`};
+const TPLN={blank:'Blank',paper:'Research paper',software:'Software or game',course:'Course or assignment',report:'Weekly report'};
 function repoForm(r){const k=r?r.kind:'project',c=r?r.color:COLORS[list().length%COLORS.length];
-  open(`<form data-form="repo" data-id="${r?r.id:''}"><h2>${r?'Edit '+esc(r.name):'New project or habit'}</h2>
-  <div class="row"><label><input type="radio" name="kind" value="project" ${k==='project'?'checked':''}> Project <small style="color:var(--mut)">— tasks &amp; subtasks</small></label><label><input type="radio" name="kind" value="habit" ${k==='habit'?'checked':''}> Daily habit</label></div>
-  ${!r&&missing().length?`<div><div style="font-size:14px;font-weight:500;margin-bottom:6px">Quick picks <small style="color:var(--mut);font-weight:400">— one click adds it</small></div><div class="row" style="gap:6px">${missing().map(([s,i])=>`<button type="button" class="b s" data-act="sugg" data-id="${i}" title="${esc(s.desc)}">+ ${esc(s.name)}</button>`).join('')}</div><div class="hint">…or make your own:</div></div>`:''}
-  <label>Name<input name="name" required maxlength="60" value="${esc(r?r.name:'')}" placeholder="e.g. thesis-chapter-3 or morning-run"></label>
+  open(`<form data-form="repo" data-id="${r?r.id:''}" data-kind="${k}"><h2>${r?'Edit '+esc(r.name):'New project or habit'}</h2>
+  <div class="kseg" role="radiogroup" aria-label="Type"><label><input type="radio" name="kind" value="project" ${k==='project'?'checked':''}><span><b>Project</b><small>Has tasks and subtasks</small></span></label><label><input type="radio" name="kind" value="habit" ${k==='habit'?'checked':''}><span><b>Daily habit</b><small>Check in every day</small></span></label></div>
+  <label>Name<input name="name" required maxlength="60" value="${esc(r?r.name:'')}" placeholder="e.g. thesis-chapter-3 or cooking" autofocus></label>
+  ${r?'':`<div class="pj" style="display:grid;gap:10px"><label>Start from<select name="tpl">${Object.keys(TPL).map(x=>`<option value="${x}">${TPLN[x]}</option>`).join('')}</select></label>
+  <label>Tasks <small style="color:var(--mut);font-weight:400">— one per line; indent with two spaces or <kbd>Tab</kbd> for a subtask; <code>!fri</code> sets a due date</small><textarea name="outline" rows="8" placeholder="Collect data&#10;  Download dataset&#10;  Clean it !fri&#10;Write draft" style="font:14px/1.5 ui-monospace,monospace"></textarea></label>
+  <div class="hint" style="margin:-4px 0 0">You can paste a list from your notes. Add more later in the project’s Tasks tab.</div></div>`}
+  <label class="hb">Daily target <small style="color:var(--mut);font-weight:400">— check-ins needed per day (e.g. 6 glasses of water)</small><input name="target" type="number" min="1" max="50" value="${r?r.target:1}" style="width:100px"></label>
+  ${!r&&missing().some(([s])=>s.kind==='habit')?`<div class="hb"><div style="font-size:14px;font-weight:500;margin-bottom:6px">Or one click</div><div class="row" style="gap:6px">${missing().filter(([s])=>s.kind==='habit').map(([s,i])=>`<button type="button" class="b s" data-act="sugg" data-id="${i}" title="${esc(s.desc)}">+ ${esc(s.name)}</button>`).join('')}</div></div>`:''}
+  <details ${r?'open':''}><summary>Description, colour, topics</summary><div style="display:grid;gap:12px;margin-top:10px">
   <label>Description<input name="desc" maxlength="160" value="${esc(r?r.desc:'')}"></label>
-  <label>Daily target <small style="color:var(--mut);font-weight:400">— habits only: check-ins needed per day</small><input name="target" type="number" min="1" max="50" value="${r?r.target:1}" style="width:100px"></label>
   <div><div style="font-size:14px;font-weight:500;margin-bottom:6px">Colour</div><div class="sw">${COLORS.map(x=>`<label><input type="radio" name="color" value="${x}" ${x===c?'checked':''}><span style="background:${x}"></span></label>`).join('')}</div></div>
-  <label>Topics <input name="topics" value="${esc(r?r.topics.join(', '):'')}" placeholder="research, paper"></label>
+  <label>Topics <input name="topics" value="${esc(r?r.topics.join(', '):'')}" placeholder="research, paper"></label></div></details>
   <div class="foot"><button type="button" class="b" data-act="close">Cancel</button><button class="b g">${r?'Save':'Create'}</button></div></form>`)}
 
 /* ---------- actions ---------- */
 const T=(id,b)=>{const r=S.repos[id];return[r,r&&task(r,b.dataset.c)]};
 const A={
   new:()=>repoForm(null),
+  tpl:(id,b)=>{const r=S.repos[id],n=addOutline(r,TPL[b.dataset.c]);persist(id);toast('Added '+plural(n,'task')+' — rename or delete any of them');render()},
   sugg:id=>{const s=SUGGEST[+id];if(!s||S.repos[s.name])return;mkRepo(s);toast('Added '+s.name);const b=dlg.querySelector(`[data-act=sugg][data-id="${id}"]`);if(b)b.remove();render()},close:()=>dlg.close(),edit:id=>repoForm(S.repos[id]),
   profile:()=>open(`<form data-form="profile"><h2>Edit profile</h2><label>Name<input name="name" maxlength="40" value="${esc(S.profile.name)}"></label><label>Bio<input name="bio" maxlength="140" value="${esc(S.profile.bio)}"></label><div class="foot"><button type="button" class="b" data-act="close">Cancel</button><button class="b g">Save</button></div></form>`),
   data:()=>open(`<form data-form="import"><h2>Export / import</h2><p style="margin:0;color:var(--mut);font-size:14px">Copy this to back up everything. To restore, paste a backup and replace.</p><textarea name="j" rows="9" style="font:12px/1.4 ui-monospace,monospace">${esc(JSON.stringify(S))}</textarea>
@@ -534,6 +597,17 @@ document.addEventListener('keydown',e=>{
   if((k==='ArrowUp'||k==='ArrowDown')&&e.altKey){e.preventDefault();t.title=el.value;moveT(r,t,k==='ArrowUp'?-1:1);re('tt:'+t.id,el.selectionStart);return}
   if(k==='ArrowUp'||k==='ArrowDown'){const all=[...document.querySelectorAll('.tree .tt')],n=all[all.indexOf(el)+(k==='ArrowUp'?-1:1)];if(n){e.preventDefault();n.focus();const p=Math.min(el.selectionStart,n.value.length);n.setSelectionRange(p,p)}}
 });
+document.addEventListener('paste',e=>{const el=e.target,txt=(e.clipboardData||{}).getData?e.clipboardData.getData('text'):'';
+  if(!txt||!/\n/.test(txt.trim()))return;
+  let r=null;if(el.classList&&el.classList.contains('nw'))r=S.repos[el.dataset.id];else if(el.dataset&&el.dataset.focus==='qa'){const f=el.form;r=S.repos[f.elements.r.value]}
+  if(!r)return;e.preventDefault();const n=addOutline(r,txt);persist(r.id);ui.focus={key:el.dataset.focus};toast('Added '+plural(n,'task')+' to '+r.name);render()});
+document.addEventListener('change',e=>{const el=e.target,f=el.form;if(!f||f.dataset.form!=='repo')return;
+  if(el.name==='kind')f.dataset.kind=el.value;
+  if(el.name==='tpl'){const ta=f.elements.outline,cur=ta.value.trim();if(!cur||Object.values(TPL).some(v=>v.trim()===cur)){ta.value=TPL[el.value];if(!f.elements.name.value){}}else toast('Clear the task list first to use a template')}});
+dlg.addEventListener('keydown',e=>{const ta=e.target;if(ta.name!=='outline'||e.key!=='Tab')return;e.preventDefault();
+  const v=ta.value,s0=ta.selectionStart,ls=v.lastIndexOf('\n',s0-1)+1;
+  if(e.shiftKey){if(v.slice(ls,ls+2)==='  '){ta.value=v.slice(0,ls)+v.slice(ls+2);ta.selectionStart=ta.selectionEnd=Math.max(ls,s0-2)}}
+  else{ta.value=v.slice(0,ls)+'  '+v.slice(ls);ta.selectionStart=ta.selectionEnd=s0+2}});
 /* board drag and drop */
 document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('[data-drag]');if(c){e.dataTransfer.setData('text/plain',c.dataset.drag);e.dataTransfer.effectAllowed='move'}});
 document.addEventListener('dragover',e=>{const c=e.target.closest&&e.target.closest('[data-drop]');if(c){e.preventDefault();document.querySelectorAll('.colm.over').forEach(x=>x!==c&&x.classList.remove('over'));c.classList.add('over')}});
@@ -543,7 +617,7 @@ let impArm=false;
 document.addEventListener('submit',e=>{
   const f=e.target,k=f.dataset.form;if(!k)return;e.preventDefault();const fd=new FormData(f),g=n=>(fd.get(n)||'').toString().trim();
   if(k==='repo'){const o={name:g('name'),desc:g('desc'),kind:g('kind')||'project',target:Math.max(1,+g('target')||1),color:g('color'),topics:g('topics').split(',').map(s=>s.trim()).filter(Boolean).slice(0,8)};
-    if(!o.name)return;let r=S.repos[f.dataset.id];if(r){Object.assign(r,o,{updated:Date.now()});persist(r.id)}else r=mkRepo(o);dlg.close();ui.tab=null;location.hash='repo-'+r.id;render()}
+    if(!o.name)return;let r=S.repos[f.dataset.id];if(r){Object.assign(r,o,{updated:Date.now()});persist(r.id)}else{r=mkRepo(o);if(o.kind==='project'&&g('outline')){const n=addOutline(r,fd.get('outline'));persist(r.id);toast(`Created ${r.name} with ${plural(n,'task')}`)}}dlg.close();ui.tab=null;location.hash='repo-'+r.id;render()}
   else if(k==='quick'){const p=parseQuick(g('q')),r=p.proj||S.repos[g('r')];if(!p.title||!r)return;addTask(r,{title:p.title,due:p.due});persist(r.id);ui.last=r.id;ui.focus={key:'qa'};toast('Added to '+r.name+(p.due?' · '+fmt(p.due):''));render()}
   else if(k==='commit'){const r=S.repos[f.dataset.id];const d=g('d')||today();if(d>today()){toast('That day hasn’t happened yet');return}commit(r,d,g('n'),g('m'));ui.date=null;render()}
   else if(k==='profile'){S.profile={...S.profile,name:g('name'),bio:g('bio')};persist('_profile');dlg.close();render()}
